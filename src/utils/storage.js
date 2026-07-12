@@ -33,14 +33,35 @@ export async function checkCloudStorage() {
   }
 }
 
-export async function fetchAnalyses() {
-  const cloudAvailable = await checkCloudStorage();
-  if (!cloudAvailable) return { analyses: loadLocal(), mode: "local" };
+export async function getCloudStatus() {
+  try {
+    const res = await fetch(API_URL);
+    if (res.ok) return { available: true };
+    const data = await res.json().catch(() => ({}));
+    return { available: false, error: data.error || `API returned ${res.status}` };
+  } catch {
+    return { available: false, error: "API not reachable" };
+  }
+}
 
-  const res = await fetch(API_URL);
-  if (!res.ok) throw new Error("Failed to load analyses");
-  const analyses = await res.json();
-  return { analyses, mode: "cloud" };
+export async function fetchAnalyses() {
+  const status = await getCloudStatus();
+
+  if (status.available) {
+    const res = await fetch(API_URL);
+    const analyses = await res.json();
+    return { analyses, mode: "cloud" };
+  }
+
+  if (import.meta.env.PROD) {
+    return {
+      analyses: loadLocal(),
+      mode: "local",
+      cloudError: status.error,
+    };
+  }
+
+  return { analyses: loadLocal(), mode: "local" };
 }
 
 export async function saveAnalysisToCloud(analysis) {

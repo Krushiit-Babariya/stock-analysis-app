@@ -18,11 +18,12 @@ export default function App() {
   const [storageMode, setStorageMode] = useState("local");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState(null);
+  const [cloudError, setCloudError] = useState(null);
 
   useEffect(() => {
     async function init() {
       try {
-        const { analyses: stored, mode } = await fetchAnalyses();
+        const { analyses: stored, mode, cloudError: cloudErr } = await fetchAnalyses();
         let list = stored;
 
         if (list.length === 0) {
@@ -31,6 +32,7 @@ export default function App() {
 
         setAnalyses(list);
         setStorageMode(mode);
+        setCloudError(cloudErr || null);
         if (list.length > 0) setActiveId(list[0].id);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load analyses");
@@ -113,6 +115,22 @@ export default function App() {
 
   return (
     <div style={{ display: "flex", height: "100%", flexDirection: "column" }}>
+      {cloudError && (
+        <div
+          style={{
+            padding: "10px 16px",
+            background: "#faeeda",
+            color: "#7a5a10",
+            fontSize: 13,
+            borderBottom: "1px solid #e8d4a8",
+            lineHeight: 1.6,
+          }}
+        >
+          <strong>Cloud storage not active.</strong> Files are saving in your browser only.
+          {" "}Go to Vercel → your project → <strong>Storage</strong> → Create <strong>Blob</strong> → Connect to project → Redeploy.
+          {cloudError && <span style={{ display: "block", marginTop: 4, fontSize: 12 }}>Reason: {cloudError}</span>}
+        </div>
+      )}
       {error && (
         <div
           style={{
