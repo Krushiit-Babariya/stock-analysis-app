@@ -127,7 +127,7 @@ export default function App() {
           }}
         >
           <strong>Cloud storage not active.</strong> Files are saving in your browser only.
-          {" "}Go to Vercel → your project → <strong>Storage</strong> → Create <strong>Blob</strong> → Connect to project → Redeploy.
+          {" "}In Vercel: <strong>Storage</strong> → your Blob store → <strong>Projects</strong> tab → <strong>Connect to Project</strong> → select this app → <strong>Redeploy</strong>.
           {cloudError && <span style={{ display: "block", marginTop: 4, fontSize: 12 }}>Reason: {cloudError}</span>}
         </div>
       )}

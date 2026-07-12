@@ -1,4 +1,4 @@
-import { list, put, del } from "@vercel/blob";
+import { list, put, del, get } from "@vercel/blob";
 
 const PREFIX = "analyses/";
 
@@ -6,18 +6,27 @@ function blobPath(id) {
   return `${PREFIX}${id}.json`;
 }
 
+function isBlobConfigured() {
+  return !!(
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    process.env.BLOB_STORE_ID ||
+    process.env.VERCEL_OIDC_TOKEN
+  );
+}
 
+async function readBlobJson(pathname) {
+  const result = await get(pathname, { access: "private" });
+  if (!result) return null;
+  const text = await new Response(result.stream).text();
+  return JSON.parse(text);
+}
 
 async function readAllAnalyses() {
   const { blobs } = await list({ prefix: PREFIX });
   if (!blobs.length) return [];
 
   const results = await Promise.all(
-    blobs.map(async (blob) => {
-      const res = await fetch(blob.url);
-      if (!res.ok) return null;
-      return res.json();
-    })
+    blobs.map((blob) => readBlobJson(blob.pathname))
   );
 
   return results
@@ -34,9 +43,10 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  if (!isBlobConfigured()) {
     return res.status(503).json({
-      error: "Blob storage not configured. Add a Vercel Blob store in your project settings.",
+      error:
+        "Blob store not connected to this project. In Vercel: Storage → your Blob → Projects tab → Connect to Project → then Redeploy.",
     });
   }
 
@@ -47,7 +57,9 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "POST") {
-      const { fileName, content, title, name } = req.body || {};
+      const body =
+        typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+      const { fileName, content, title, name } = body;
 
       if (!fileName || !content) {
         return res.status(400).json({ error: "fileName and content are required" });
@@ -63,7 +75,7 @@ export default async function handler(req, res) {
       };
 
       await put(blobPath(analysis.id), JSON.stringify(analysis), {
-        access: "public",
+        access: "private",
         contentType: "application/json",
         addRandomSuffix: false,
       });
