@@ -2,11 +2,34 @@ import * as Babel from "@babel/standalone";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 
 export function compileAnalysisComponent(code) {
-  const stripped = code
-    .replace(/^import\s+.*?from\s+['"][^'"]+['"];?\s*/gm, "")
-    .replace(/^export\s+default\s+/m, "");
+  let working = code.replace(/(^|\n)\s*import[\s\S]*?from\s+['"][^'"]+['"];?/g, "");
 
-  const transformed = Babel.transform(stripped, { presets: ["react"] }).code;
+  let defaultExportName = null;
+
+  const fnMatch = working.match(/export\s+default\s+function\s+([A-Za-z0-9_$]+)/);
+  if (fnMatch) {
+    defaultExportName = fnMatch[1];
+    working = working.replace(/export\s+default\s+function\s+([A-Za-z0-9_$]+)/, "function $1");
+  } else {
+    const identMatch = working.match(/export\s+default\s+([A-Za-z0-9_$]+)\s*;?/);
+    if (identMatch) {
+      defaultExportName = identMatch[1];
+      working = working.replace(/export\s+default\s+[A-Za-z0-9_$]+\s*;?/, "");
+    } else {
+      // fallback: convert anonymous default export to a const we can reference
+      if (/export\s+default\s*\(/.test(working) || /export\s+default\s*\w*\s*=>/.test(working) || /export\s+default\s+function\s*\(/.test(working)) {
+        working = working.replace(/export\s+default/, "const __defaultExport =");
+        defaultExportName = "__defaultExport";
+      } else {
+        // Last fallback: remove any remaining `export default` keyword alone
+        working = working.replace(/export\s+default\s*/g, "");
+      }
+    }
+  }
+
+  if (!defaultExportName) defaultExportName = "App";
+
+  const transformed = Babel.transform(working, { presets: ["react"] }).code;
 
   const factory = new Function(
     "React",
@@ -14,13 +37,13 @@ export function compileAnalysisComponent(code) {
     "useEffect",
     "useMemo",
     "useCallback",
-    `${transformed}\nreturn App;`
+    `${transformed}\nreturn ${defaultExportName};`
   );
 
   const Component = factory(React, useState, useEffect, useMemo, useCallback);
 
   if (typeof Component !== "function") {
-    throw new Error("File must export a default React component (function App)");
+    throw new Error("File must export a default React component (function or React component)");
   }
 
   return Component;
